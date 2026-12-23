@@ -1,7 +1,7 @@
 
-import joblib
-import pandas as pd
-import streamlit as st
+import joblibB
+import pandasB as pd
+import streamlitB as st
 
 # Konfigurasi halaman
 st.set_page_config(
