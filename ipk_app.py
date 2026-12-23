@@ -1,0 +1,151 @@
+
+import joblib
+import pandas as pd
+import streamlit as st
+
+# Konfigurasi halaman
+st.set_page_config(
+    page_title="Prediksi IPK Kelulusan",
+    page_icon="🎓",
+    layout="centered"
+)
+
+# Konstanta aplikasi
+MODEL_PATH = "model_ipk_pipeline.pkl"
+
+FITUR = ["IPS1", "IPS2", "IPS3"]
+
+RENTANG_LATIH = {
+    "IPS1": (2.40, 3.80),
+    "IPS2": (2.60, 3.70),
+    "IPS3": (2.70, 3.75),
+}
+
+
+@st.cache_resource
+def muat_model(path):
+    """Memuat model sekali saja dan menyimpannya di cache."""
+    return joblib.load(path)
+
+
+def predikat_ipk(ipk):
+    """Mengelompokkan IPK ke dalam predikat kelulusan."""
+    if ipk <= 2.25:
+        return "Kurang"
+    elif ipk <= 2.75:
+        return "Cukup"
+    elif ipk <= 3.00:
+        return "Memuaskan"
+    elif ipk <= 3.50:
+        return "Sangat Memuaskan"
+    return "Pujian"
+
+
+# Memuat model dengan penanganan error
+try:
+    model = muat_model(MODEL_PATH)
+except FileNotFoundError:
+    st.error(
+        f"File model '{MODEL_PATH}' tidak ditemukan. "
+        "Pastikan file berada satu folder dengan aplikasi."
+    )
+    st.stop()
+except Exception as e:
+    st.error(f"Model gagal dimuat: {e}")
+    st.stop()
+
+
+# Tampilan utama
+st.title("🎓 Prediksi IPK Kelulusan")
+
+st.write(
+    "Masukkan IP semester 1 sampai 3 mahasiswa "
+    "untuk memperoleh prediksi IPK akhir."
+)
+
+
+# Input pengguna
+ipk1 = st.number_input(
+    "IP Semester 1", 0.0, 4.0, 3.0, step=0.01
+)
+
+ipk2 = st.number_input(
+    "IP Semester 2", 0.0, 4.0, 3.0, step=0.01
+)
+
+ipk3 = st.number_input(
+    "IP Semester 3", 0.0, 4.0, 3.0, step=0.01
+)
+
+
+# Tombol prediksi
+if st.button("Prediksi IPK Akhir"):
+
+    nilai = {
+        "IPS1": ipk1,
+        "IPS2": ipk2,
+        "IPS3": ipk3
+    }
+
+    # Validasi input
+    if all(v == 0 for v in nilai.values()):
+        st.error(
+            "Seluruh IP bernilai 0. "
+            "Isi IP semester dengan nilai yang sebenarnya."
+        )
+
+    else:
+        luar = [
+            f for f, (bawah, atas) in RENTANG_LATIH.items()
+            if not bawah <= nilai[f] <= atas
+        ]
+
+        if luar:
+            st.warning(
+                "Nilai " + ", ".join(luar) +
+                " berada di luar rentang data latih "
+                "(IPS1: 2,40-3,80; IPS2: 2,60-3,70; "
+                "IPS3: 2,70-3,75). "
+                "Prediksi kurang reliabel."
+            )
+
+        # Inferensi
+        try:
+            data = pd.DataFrame([nilai], columns=FITUR)
+            hasil = float(model.predict(data)[0])
+
+        except Exception as e:
+            st.error(f"Prediksi gagal dilakukan: {e}")
+
+        else:
+            hasil = min(max(hasil, 0.0), 4.0)
+
+            st.subheader("Hasil Prediksi")
+
+            st.metric(
+                "Prediksi IPK Akhir",
+                f"{hasil:.2f}"
+            )
+
+            st.success(
+                f"Predikat kelulusan: {predikat_ipk(hasil)}"
+            )
+
+            # Visualisasi
+            grafik = pd.DataFrame(
+                {"Nilai": [ipk1, ipk2, ipk3, hasil]},
+                index=[
+                    "IP Sem 1",
+                    "IP Sem 2",
+                    "IP Sem 3",
+                    "Prediksi IPK"
+                ]
+            )
+
+            st.bar_chart(grafik)
+
+
+st.caption(
+    "Hasil merupakan estimasi model berdasarkan pola pada data latih, "
+    "bukan jaminan menjadi IPK akhir mahasiswa."
+)
